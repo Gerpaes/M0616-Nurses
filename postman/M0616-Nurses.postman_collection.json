@@ -5,17 +5,50 @@
         "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
     },
     "variable": [
-        { "key": "baseUrl", "value": "http://127.0.0.1:8000" },
-        { "key": "rnd", "value": "" },
-        { "key": "createdInternalId", "value": "" },
-        { "key": "createdLicenseNumber", "value": "" },
-        { "key": "createdUsername", "value": "" },
-        { "key": "createdEmail", "value": "" },
-        { "key": "nurseUsername", "value": "" },
-        { "key": "nursePassword", "value": "" },
-        { "key": "nurseFirstName", "value": "" },
-        { "key": "nurseFirstNameUpper", "value": "" },
-        { "key": "nurseId", "value": "" }
+        {
+            "key": "baseUrl",
+            "value": "http://127.0.0.1:8000"
+        },
+        {
+            "key": "rnd",
+            "value": ""
+        },
+        {
+            "key": "createdInternalId",
+            "value": ""
+        },
+        {
+            "key": "createdLicenseNumber",
+            "value": ""
+        },
+        {
+            "key": "createdUsername",
+            "value": ""
+        },
+        {
+            "key": "createdEmail",
+            "value": ""
+        },
+        {
+            "key": "rndLetters",
+            "value": ""
+        },
+        {
+            "key": "testPassword",
+            "value": "MiClave123"
+        },
+        {
+            "key": "createdId",
+            "value": ""
+        },
+        {
+            "key": "createdId2",
+            "value": ""
+        },
+        {
+            "key": "createdFirstName",
+            "value": ""
+        }
     ],
     "event": [
         {
@@ -24,7 +57,9 @@
                 "type": "text/javascript",
                 "exec": [
                     "const rnd = Math.floor(10000000 + Math.random() * 90000000);",
-                    "pm.collectionVariables.set('rnd', rnd);"
+                    "pm.collectionVariables.set('rnd', rnd);",
+                    "const letters = Array.from({ length: 6 }, () => String.fromCharCode(97 + Math.floor(Math.random() * 26))).join('');",
+                    "pm.collectionVariables.set('rndLetters', letters);"
                 ]
             }
         }
@@ -42,18 +77,11 @@
                                 "type": "text/javascript",
                                 "exec": [
                                     "pm.test('Status is 200', () => pm.response.to.have.status(200));",
-                                    "const nurses = pm.response.json();",
-                                    "pm.test('Returns a non-empty array', () => {",
-                                    "    pm.expect(nurses).to.be.an('array').that.is.not.empty;",
-                                    "});",
-                                    "const nurse = nurses.find(n => /^[A-Za-z]+$/.test(n.first_name));",
-                                    "if (nurse) {",
-                                    "    pm.collectionVariables.set('nurseUsername', nurse.username);",
-                                    "    pm.collectionVariables.set('nursePassword', nurse.password);",
-                                    "    pm.collectionVariables.set('nurseFirstName', nurse.first_name);",
-                                    "    pm.collectionVariables.set('nurseFirstNameUpper', nurse.first_name.toUpperCase());",
-                                    "    pm.collectionVariables.set('nurseId', nurse.id);",
-                                    "}"
+                                    "pm.test('Returns an array without passwords', () => {",
+                                    "    const nurses = pm.response.json();",
+                                    "    pm.expect(nurses).to.be.an('array');",
+                                    "    nurses.forEach(n => pm.expect(n).to.not.have.property('password'));",
+                                    "});"
                                 ]
                             }
                         }
@@ -99,15 +127,20 @@
                                 "exec": [
                                     "pm.test(\"Status code is 201\", function () { pm.response.to.have.status(201); });",
                                     "const json = pm.response.json();",
-                                    "pm.test(\"Response has id and the sent data\", function () {",
+                                    "pm.test(\"Response has id and the sent data in camelCase\", function () {",
                                     "    pm.expect(json).to.have.property('id');",
-                                    "    pm.expect(json.first_name).to.eql('Laura');",
+                                    "    pm.expect(json.firstName).to.match(/^Laura/);",
+                                    "    pm.expect(json).to.have.property('internalId');",
+                                    "    pm.expect(json).to.not.have.property('password');",
                                     "});",
                                     "if (pm.response.code === 201) {",
-                                    "    pm.collectionVariables.set('createdInternalId', json.internal_id);",
-                                    "    pm.collectionVariables.set('createdLicenseNumber', json.license_number);",
+                                    "    // The rest of the collection works only with this test nurse, never with real data",
+                                    "    pm.collectionVariables.set('createdId', json.id);",
+                                    "    pm.collectionVariables.set('createdInternalId', json.internalId);",
+                                    "    pm.collectionVariables.set('createdLicenseNumber', json.licenseNumber);",
                                     "    pm.collectionVariables.set('createdUsername', json.username);",
                                     "    pm.collectionVariables.set('createdEmail', json.email);",
+                                    "    pm.collectionVariables.set('createdFirstName', json.firstName);",
                                     "}"
                                 ]
                             }
@@ -116,17 +149,20 @@
                     "request": {
                         "method": "POST",
                         "header": [
-                            { "key": "Content-Type", "value": "application/json" }
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
                         ],
                         "body": {
                             "mode": "raw",
-                            "raw": "{\n    \"internal_id\": \"PM-{{rnd}}\",\n    \"first_name\": \"Laura\",\n    \"last_name\": \"Gomez\",\n    \"license_number\": \"{{rnd}}\",\n    \"username\": \"pm.{{rnd}}\",\n    \"password\": \"MiClave123\",\n    \"email\": \"pm.{{rnd}}@sanidad.es\",\n    \"shift\": \"morning\"\n}"
+                            "raw": "{\n    \"internalId\": \"PM-{{rnd}}\",\n    \"firstName\": \"Laura{{rndLetters}}\",\n    \"lastName\": \"Gomez\",\n    \"licenseNumber\": \"{{rnd}}\",\n    \"username\": \"pm.{{rnd}}\",\n    \"password\": \"{{testPassword}}\",\n    \"email\": \"pm.{{rnd}}@sanidad.es\",\n    \"shift\": \"morning\"\n}"
                         },
                         "url": "{{baseUrl}}/nurse/new"
                     }
                 },
                 {
-                    "name": "02 license_number enviado como número (201)",
+                    "name": "02 licenseNumber enviado como número (201)",
                     "event": [
                         {
                             "listen": "test",
@@ -135,9 +171,12 @@
                                 "exec": [
                                     "pm.test(\"Status code is 201\", function () { pm.response.to.have.status(201); });",
                                     "const json = pm.response.json();",
-                                    "pm.test(\"license_number is returned as string\", function () {",
-                                    "    pm.expect(json.license_number).to.be.a('string');",
-                                    "});"
+                                    "pm.test(\"licenseNumber is returned as string\", function () {",
+                                    "    pm.expect(json.licenseNumber).to.be.a('string');",
+                                    "});",
+                                    "if (pm.response.code === 201) {",
+                                    "    pm.collectionVariables.set('createdId2', json.id);",
+                                    "}"
                                 ]
                             }
                         }
@@ -145,11 +184,14 @@
                     "request": {
                         "method": "POST",
                         "header": [
-                            { "key": "Content-Type", "value": "application/json" }
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
                         ],
                         "body": {
                             "mode": "raw",
-                            "raw": "{\n    \"internal_id\": \"PM-{{rnd}}\",\n    \"first_name\": \"Laura\",\n    \"last_name\": \"Gomez\",\n    \"license_number\": {{rnd}},\n    \"username\": \"pm.{{rnd}}\",\n    \"password\": \"MiClave123\",\n    \"email\": \"pm.{{rnd}}@sanidad.es\",\n    \"shift\": \"morning\"\n}"
+                            "raw": "{\n    \"internalId\": \"PM-{{rnd}}\",\n    \"firstName\": \"Laura{{rndLetters}}\",\n    \"lastName\": \"Gomez\",\n    \"licenseNumber\": {{rnd}},\n    \"username\": \"pm.{{rnd}}\",\n    \"password\": \"{{testPassword}}\",\n    \"email\": \"pm.{{rnd}}@sanidad.es\",\n    \"shift\": \"morning\"\n}"
                         },
                         "url": "{{baseUrl}}/nurse/new"
                     }
@@ -170,7 +212,10 @@
                     "request": {
                         "method": "POST",
                         "header": [
-                            { "key": "Content-Type", "value": "application/json" }
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
                         ],
                         "body": {
                             "mode": "raw",
@@ -195,11 +240,14 @@
                     "request": {
                         "method": "POST",
                         "header": [
-                            { "key": "Content-Type", "value": "application/json" }
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
                         ],
                         "body": {
                             "mode": "raw",
-                            "raw": "{ \"internal_id\": \"PM-1\", \"first_name\": \"Laura"
+                            "raw": "{ \"internalId\": \"PM-1\", \"firstName\": \"Laura"
                         },
                         "url": "{{baseUrl}}/nurse/new"
                     }
@@ -225,6 +273,69 @@
             ]
         },
         {
+            "name": "Login",
+            "item": [
+                {
+                    "name": "Login - valid credentials",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                                    "const body = pm.response.json();",
+                                    "pm.expect(body.success).to.be.true;"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"user\": \"{{createdUsername}}\",\n    \"password\": \"{{testPassword}}\"\n}"
+                        },
+                        "url": "{{baseUrl}}/nurse/login"
+                    }
+                }
+            ]
+        },
+        {
+            "name": "Find by name",
+            "item": [
+                {
+                    "name": "Find by name - existing nurse",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                                    "pm.test('Returns the created nurse in camelCase', () => {",
+                                    "    const json = pm.response.json();",
+                                    "    pm.expect(json.id).to.eql(pm.collectionVariables.get('createdId'));",
+                                    "    pm.expect(json.firstName).to.eql(pm.collectionVariables.get('createdFirstName'));",
+                                    "});"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "GET",
+                        "url": "{{baseUrl}}/nurse/name/{{createdFirstName}}"
+                    }
+                }
+            ]
+        },
+        {
             "name": "Update",
             "item": [
                 {
@@ -238,7 +349,7 @@
                                     "pm.test('Status is 200', () => pm.response.to.have.status(200));",
                                     "const json = pm.response.json();",
                                     "pm.test('First name is updated', () => {",
-                                    "    pm.expect(json.first_name).to.eql('UpdatedName');",
+                                    "    pm.expect(json.firstName).to.eql('UpdatedName');",
                                     "});"
                                 ]
                             }
@@ -247,13 +358,16 @@
                     "request": {
                         "method": "PUT",
                         "header": [
-                            { "key": "Content-Type", "value": "application/json" }
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
                         ],
                         "body": {
                             "mode": "raw",
-                            "raw": "{\n    \"first_name\": \"UpdatedName\"\n}"
+                            "raw": "{\n    \"firstName\": \"UpdatedName\"\n}"
                         },
-                        "url": "{{baseUrl}}/nurse/{{nurseId}}"
+                        "url": "{{baseUrl}}/nurse/{{createdId}}"
                     }
                 },
                 {
@@ -272,11 +386,14 @@
                     "request": {
                         "method": "PUT",
                         "header": [
-                            { "key": "Content-Type", "value": "application/json" }
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
                         ],
                         "body": {
                             "mode": "raw",
-                            "raw": "{\n    \"first_name\": \"NoImporta\"\n}"
+                            "raw": "{\n    \"firstName\": \"NoImporta\"\n}"
                         },
                         "url": "{{baseUrl}}/nurse/99999"
                     }
@@ -305,7 +422,7 @@
                     ],
                     "request": {
                         "method": "DELETE",
-                        "url": "{{baseUrl}}/nurse/{{nurseId}}"
+                        "url": "{{baseUrl}}/nurse/{{createdId}}"
                     }
                 },
                 {
@@ -329,60 +446,23 @@
                         "method": "DELETE",
                         "url": "{{baseUrl}}/nurse/99999"
                     }
-                }
-            ]
-        },
-        {
-            "name": "Login",
-            "item": [
+                },
                 {
-                    "name": "Login - valid credentials",
+                    "name": "03 Borrar el enfermero creado con licenseNumber numérico (200)",
                     "event": [
                         {
                             "listen": "test",
                             "script": {
                                 "type": "text/javascript",
                                 "exec": [
-                                    "pm.test('Status is 200', () => pm.response.to.have.status(200));",
-                                    "const body = pm.response.json();",
-                                    "pm.expect(body.success).to.be.true;"
+                                    "pm.test('Status code is 200', () => pm.response.to.have.status(200));"
                                 ]
                             }
                         }
                     ],
                     "request": {
-                        "method": "POST",
-                        "header": [
-                            { "key": "Content-Type", "value": "application/json" }
-                        ],
-                        "body": {
-                            "mode": "raw",
-                            "raw": "{\n    \"user\": \"{{nurseUsername}}\",\n    \"password\": \"{{nursePassword}}\"\n}"
-                        },
-                        "url": "{{baseUrl}}/nurse/login"
-                    }
-                }
-            ]
-        },
-        {
-            "name": "Find by name",
-            "item": [
-                {
-                    "name": "Find by name - existing nurse",
-                    "event": [
-                        {
-                            "listen": "test",
-                            "script": {
-                                "type": "text/javascript",
-                                "exec": [
-                                    "pm.test('Status is 200', () => pm.response.to.have.status(200));"
-                                ]
-                            }
-                        }
-                    ],
-                    "request": {
-                        "method": "GET",
-                        "url": "{{baseUrl}}/nurse/name/{{nurseFirstName}}"
+                        "method": "DELETE",
+                        "url": "{{baseUrl}}/nurse/{{createdId2}}"
                     }
                 }
             ]

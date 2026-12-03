@@ -36,11 +36,11 @@ final class NurseController extends AbstractController
         }
 
         // 2. Comprobar tipos: los setters de la entidad exigen string
-        if (isset($data['license_number']) && is_int($data['license_number'])) {
-            $data['license_number'] = (string) $data['license_number'];
+        if (isset($data['licenseNumber']) && is_int($data['licenseNumber'])) {
+            $data['licenseNumber'] = (string) $data['licenseNumber'];
         }
 
-        $fields = ['internal_id', 'first_name', 'last_name', 'license_number', 'username', 'email', 'shift', 'password'];
+        $fields = ['internalId', 'firstName', 'lastName', 'licenseNumber', 'username', 'email', 'shift', 'password'];
         $errors = [];
         foreach ($fields as $field) {
             if (isset($data[$field]) && !is_string($data[$field])) {
@@ -53,10 +53,10 @@ final class NurseController extends AbstractController
 
         // 3. Validar la entidad con las restricciones definidas en Nurse.
         $nurse = new Nurse();
-        $nurse->setInternalId($data['internal_id'] ?? '');
-        $nurse->setFirstName($data['first_name'] ?? '');
-        $nurse->setLastName($data['last_name'] ?? '');
-        $nurse->setLicenseNumber($data['license_number'] ?? '');
+        $nurse->setInternalId($data['internalId'] ?? '');
+        $nurse->setFirstName($data['firstName'] ?? '');
+        $nurse->setLastName($data['lastName'] ?? '');
+        $nurse->setLicenseNumber($data['licenseNumber'] ?? '');
         $nurse->setUsername($data['username'] ?? '');
         $nurse->setPassword($data['password'] ?? '');
         $nurse->setEmail($data['email'] ?? '');
@@ -64,8 +64,7 @@ final class NurseController extends AbstractController
 
         // 4. Validar las restricciones declaradas en la entidad.
         foreach ($validator->validate($nurse) as $violation) {
-            $property = $this->toSnakeCase($violation->getPropertyPath());
-            $errors[$property][] = $violation->getMessage();
+            $errors[$violation->getPropertyPath()][] = $violation->getMessage();
         }
 
         if ($errors) {
@@ -84,16 +83,7 @@ final class NurseController extends AbstractController
         }
 
         // 6. Responder sin el password
-        return $this->json([
-            'id' => $nurse->getId(),
-            'internal_id' => $nurse->getInternalId(),
-            'first_name' => $nurse->getFirstName(),
-            'last_name' => $nurse->getLastName(),
-            'license_number' => $nurse->getLicenseNumber(),
-            'username' => $nurse->getUsername(),
-            'email' => $nurse->getEmail(),
-            'shift' => $nurse->getShift(),
-        ], JsonResponse::HTTP_CREATED);
+        return $this->json($this->toArray($nurse), JsonResponse::HTTP_CREATED);
     }
 
     #[Route('/nurse/{id<\d+>}', name: 'app_nurse_show', methods: ['GET'])]
@@ -235,16 +225,7 @@ final class NurseController extends AbstractController
             return $this->json(['error' => 'Nurse not found'], 404);
         }
 
-        return $this->json([
-            'id' => $nurse->getId(),
-            'internal_id' => $nurse->getInternalId(),
-            'first_name' => $nurse->getFirstName(),
-            'last_name' => $nurse->getLastName(),
-            'license_number' => $nurse->getLicenseNumber(),
-            'username' => $nurse->getUsername(),
-            'email' => $nurse->getEmail(),
-            'shift' => $nurse->getShift(),
-        ]);
+        return $this->json($this->toArray($nurse));
     }
 
     private function toArray(Nurse $nurse): array
@@ -289,11 +270,6 @@ final class NurseController extends AbstractController
         }
 
         return $errors;
-    }
-
-    private function toSnakeCase(string $value): string
-    {
-        return strtolower((string) preg_replace('/(?<!^)[A-Z]/', '_$0', $value));
     }
 
 }

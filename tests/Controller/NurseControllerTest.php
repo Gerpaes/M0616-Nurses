@@ -64,16 +64,16 @@ final class NurseControllerTest extends WebTestCase
         return ucfirst($letters);
     }
 
-    /** Payload válido para POST /nurse/new (claves en snake_case). */
+    /** Valid payload for POST /nurse/new (camelCase keys). */
     private function validPayload(array $overrides = []): array
     {
         $token = $this->token();
 
         return array_merge([
-            'internal_id' => 'INT-'.$token,
-            'first_name' => $this->randomLetters(),
-            'last_name' => 'Garcia',
-            'license_number' => 'LIC-'.$token,
+            'internalId' => 'INT-'.$token,
+            'firstName' => $this->randomLetters(),
+            'lastName' => 'Garcia',
+            'licenseNumber' => 'LIC-'.$token,
             'username' => 'user_'.$token,
             'email' => $token.'@example.com',
             'shift' => 'morning',
@@ -169,7 +169,7 @@ final class NurseControllerTest extends WebTestCase
 
     public function testNewCreatesNurseAndReturns201(): void
     {
-        // Datos válidos: 201 con el enfermero en snake_case y sin contraseña
+        // Valid data: 201 with the nurse in camelCase and without password
         $payload = $this->validPayload();
 
         $this->jsonRequest('POST', '/nurse/new', $payload);
@@ -178,8 +178,22 @@ final class NurseControllerTest extends WebTestCase
         $data = $this->responseData();
         self::assertIsInt($data['id']);
         self::assertSame($payload['username'], $data['username']);
-        self::assertSame($payload['first_name'], $data['first_name']);
+        self::assertSame($payload['firstName'], $data['firstName']);
+        self::assertSame($payload['internalId'], $data['internalId']);
+        self::assertSame($payload['licenseNumber'], $data['licenseNumber']);
+        self::assertArrayNotHasKey('first_name', $data);
         self::assertArrayNotHasKey('password', $data);
+    }
+
+    public function testNewAcceptsLicenseNumberAsInteger(): void
+    {
+        // licenseNumber sent as a number is stored and returned as a string
+        $licenseNumber = random_int(100000000, 999999999);
+
+        $this->jsonRequest('POST', '/nurse/new', $this->validPayload(['licenseNumber' => $licenseNumber]));
+
+        self::assertResponseStatusCodeSame(201);
+        self::assertSame((string) $licenseNumber, $this->responseData()['licenseNumber']);
     }
 
     public function testNewStoresHashedPassword(): void
@@ -208,7 +222,7 @@ final class NurseControllerTest extends WebTestCase
 
         self::assertResponseStatusCodeSame(422);
         $errors = $this->responseData()['errors'];
-        foreach (['internal_id', 'first_name', 'last_name', 'license_number', 'username', 'password', 'email', 'shift'] as $field) {
+        foreach (['internalId', 'firstName', 'lastName', 'licenseNumber', 'username', 'password', 'email', 'shift'] as $field) {
             self::assertArrayHasKey($field, $errors);
         }
     }
@@ -225,10 +239,10 @@ final class NurseControllerTest extends WebTestCase
     public function testNewWithNumbersInNameReturns422(): void
     {
         // El nombre solo admite letras y espacios: 422
-        $this->jsonRequest('POST', '/nurse/new', $this->validPayload(['first_name' => 'Ana123']));
+        $this->jsonRequest('POST', '/nurse/new', $this->validPayload(['firstName' => 'Ana123']));
 
         self::assertResponseStatusCodeSame(422);
-        self::assertArrayHasKey('first_name', $this->responseData()['errors']);
+        self::assertArrayHasKey('firstName', $this->responseData()['errors']);
     }
 
     public function testNewWithDuplicateUsernameReturns422(): void
@@ -453,7 +467,7 @@ final class NurseControllerTest extends WebTestCase
 
     public function testFindByNameReturnsNurse(): void
     {
-        // Nombre existente (aleatorio, único): 200 con sus datos en snake_case
+        // Existing (random, unique) name: 200 with its data in camelCase
         $nurse = $this->createNurseInDb();
 
         $this->client->request('GET', '/nurse/name/'.$nurse->getFirstName());
@@ -461,7 +475,8 @@ final class NurseControllerTest extends WebTestCase
         self::assertResponseStatusCodeSame(200);
         $data = $this->responseData();
         self::assertSame($nurse->getId(), $data['id']);
-        self::assertSame($nurse->getFirstName(), $data['first_name']);
+        self::assertSame($nurse->getFirstName(), $data['firstName']);
+        self::assertArrayNotHasKey('first_name', $data);
         self::assertArrayNotHasKey('password', $data);
     }
 
@@ -471,5 +486,44 @@ final class NurseControllerTest extends WebTestCase
         $this->client->request('GET', '/nurse/name/'.$this->randomLetters(12));
 
         self::assertResponseStatusCodeSame(404);
+    }
+
+    // ------------------------------------------------------------------
+    // CORS (NelmioCorsBundle)
+    // ------------------------------------------------------------------
+
+    public function testCorsPreflightFromAllowedOrigin(): void
+    {
+        // The browser sends OPTIONS before a JSON POST from another origin
+        $this->client->request('OPTIONS', '/nurse/new', [], [], [
+            'HTTP_ORIGIN' => 'http://localhost:4200',
+            'HTTP_ACCESS_CONTROL_REQUEST_METHOD' => 'POST',
+            'HTTP_ACCESS_CONTROL_REQUEST_HEADERS' => 'Content-Type',
+        ]);
+
+        self::assertResponseIsSuccessful();
+        self::assertResponseHeaderSame('Access-Control-Allow-Origin', 'http://localhost:4200');
+        $methods = $this->client->getResponse()->headers->get('Access-Control-Allow-Methods');
+        foreach (['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as $method) {
+            self::assertStringContainsString($method, $methods);
+        }
+        self::assertStringContainsStringIgnoringCase('content-type', $this->client->getResponse()->headers->get('Access-Control-Allow-Headers'));
+    }
+
+    public function testCorsGetFromAllowedOrigin(): void
+    {
+        // A simple GET from the Angular app gets the Allow-Origin header
+        $this->client->request('GET', '/nurse', [], [], ['HTTP_ORIGIN' => 'http://localhost:4200']);
+
+        self::assertResponseStatusCodeSame(200);
+        self::assertResponseHeaderSame('Access-Control-Allow-Origin', 'http://localhost:4200');
+    }
+
+    public function testCorsGetFromNotAllowedOrigin(): void
+    {
+        // Any other origin does not get the header, so the browser blocks the response
+        $this->client->request('GET', '/nurse', [], [], ['HTTP_ORIGIN' => 'http://localhost:3000']);
+
+        self::assertResponseNotHasHeader('Access-Control-Allow-Origin');
     }
 }

@@ -9,6 +9,7 @@ The goal of the project is to build a REST API with Symfony to manage the nursin
 - PHP >= 8.2 (Composer platform set to PHP 8.2.0)
 - Symfony 7.4 (`framework-bundle`, `console`, `dotenv`, `runtime`, `validator`, `yaml`)
 - Doctrine ORM 3 with Doctrine Migrations
+- NelmioCorsBundle (CORS for the Angular frontend)
 - MariaDB (or MySQL)
 
 ## Installation
@@ -109,33 +110,184 @@ Without the Symfony CLI:
 php bin/console debug:router
 ```
 
-### Endpoints
-
-All endpoints receive and return JSON. `{id}` only accepts digits.
-
-| Method | Route | Description | Response codes |
-| ------ | ----- | ----------- | -------------- |
-| GET | `/nurse` | List all nurses | `200` |
-| GET | `/nurse/index` | List all nurses (same output as `/nurse`) | `200` |
-| GET | `/nurse/{id}` | Get a nurse by id | `200` found, `404` not found |
-| GET | `/nurse/name/{name}` | Find a nurse by exact first name (returns the first match) | `200` found, `404` not found |
-| POST | `/nurse/new` | Create a nurse (body fields in snake_case; the password is stored hashed) | `201` created, `400` invalid JSON, `409` nurse already exists, `422` validation errors |
-| PUT | `/nurse/{id}` | Update a nurse (body fields in camelCase; `internalId` cannot be changed) | `200` updated, `400` invalid data or validation errors, `404` not found |
-| DELETE | `/nurse/{id}` | Delete a nurse | `200` deleted, `404` not found |
-| POST | `/nurse/login` | Check a nurse's credentials | `200` valid, `400` missing user or password, `401` invalid credentials |
-
-Validation rules for nurse fields:
-
-- When creating a nurse, all fields are required. All values must be strings.
-- `first_name` / `firstName` and `last_name` / `lastName`: letters and spaces only.
-- `email`: a valid email address.
-- `shift`: one of `morning`, `afternoon` or `night`.
-- `internal_id`, `license_number`, `username` and `email` must be unique.
-
 ### Postman collection
 
 A Postman collection with requests for the API is available in
 `postman/M0616-Nurses.postman_collection.json`.
+
+## API for the frontend
+
+This section describes the contract between this API and the Angular frontend.
+All requests and responses use JSON, and **all attribute names are camelCase**.
+
+### CORS
+
+The browser only lets the frontend read responses from this API because CORS is
+enabled with [NelmioCorsBundle](https://github.com/nelmio/NelmioCorsBundle)
+(`config/packages/nelmio_cors.yaml`).
+
+- Allowed origin: `http://localhost:4200` (the Angular dev server). Any other
+  origin gets no `Access-Control-Allow-Origin` header, so the browser blocks it.
+- Allowed methods: `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`.
+- Allowed request headers: `Content-Type`.
+- Applies to every route. Preflight (`OPTIONS`) responses are cached by the
+  browser for 1 hour.
+
+The origin is read from the `CORS_ALLOW_ORIGIN` environment variable. Its default
+lives in `.env`; to change it locally, override it in `.env.local` (not committed):
+
+```bash
+CORS_ALLOW_ORIGIN=http://localhost:4300
+```
+
+Only one exact origin is supported with the current configuration
+(`origin_regex: false`).
+
+### Model: Nurse
+
+| Attribute | Type | Required on create | In responses | Rules |
+| --------- | ---- | ------------------ | ------------ | ----- |
+| `id` | number | no (generated) | yes | Auto-increment |
+| `internalId` | string | yes | yes | Max 20, unique, cannot be changed with `PUT` |
+| `firstName` | string | yes | yes | Max 100, letters and spaces only |
+| `lastName` | string | yes | yes | Max 100, letters and spaces only |
+| `licenseNumber` | string | yes | yes | Max 20, unique (a number is also accepted on create and stored as a string) |
+| `username` | string | yes | yes | Max 50, unique |
+| `password` | string | yes | **no, never returned** | Max 255 on create; 8 to 72 characters when changed with `PUT` |
+| `email` | string | yes | yes | Valid email, max 180, unique |
+| `shift` | string | yes | yes | `morning`, `afternoon` or `night` |
+
+TypeScript interface the frontend can use for responses:
+
+```ts
+export interface Nurse {
+  id: number;
+  internalId: string;
+  firstName: string;
+  lastName: string;
+  licenseNumber: string;
+  username: string;
+  email: string;
+  shift: 'morning' | 'afternoon' | 'night';
+}
+```
+
+### Endpoints
+
+`{id}` only accepts digits. Example nurse used below:
+
+```json
+{
+  "id": 7,
+  "internalId": "INT-007",
+  "firstName": "Laura",
+  "lastName": "Gomez",
+  "licenseNumber": "LIC-007",
+  "username": "lgomez",
+  "email": "lgomez@example.com",
+  "shift": "morning"
+}
+```
+
+| Method | URL | Body example | Success response | Error codes |
+| ------ | --- | ------------ | ---------------- | ----------- |
+| GET | `/nurse` | — | `200` array of `Nurse` | — |
+| GET | `/nurse/index` | — | `200` array of `Nurse` (same as `/nurse`) | — |
+| GET | `/nurse/{id}` | — | `200` `Nurse` | `404` |
+| GET | `/nurse/name/{name}` | — | `200` one `Nurse` | `404` |
+| POST | `/nurse/new` | All fields of the model except `id` (see below) | `201` the created `Nurse` | `400` invalid JSON, `422` validation errors, `409` duplicate (concurrent requests) |
+| PUT | `/nurse/{id}` | Any subset of `firstName`, `lastName`, `licenseNumber`, `username`, `password`, `email`, `shift`, e.g. `{"firstName": "Lucia", "shift": "night"}` | `200` the updated `Nurse` | `400` invalid or empty JSON, `404`, `422` validation errors |
+| DELETE | `/nurse/{id}` | — | `200` `{"message": "Nurse deleted successfully"}` | `404` |
+| POST | `/nurse/login` | `{"user": "lgomez", "password": "MyPassword123"}` | `200` `{"success": true, "message": "Login correcto"}` | `400`, `401` |
+
+Using any other HTTP method on an existing URL returns `405`.
+
+`POST /nurse/new` body:
+
+```json
+{
+  "internalId": "INT-007",
+  "firstName": "Laura",
+  "lastName": "Gomez",
+  "licenseNumber": "LIC-007",
+  "username": "lgomez",
+  "password": "MyPassword123",
+  "email": "lgomez@example.com",
+  "shift": "morning"
+}
+```
+
+Error response formats (they differ between endpoints, see Known issues):
+
+| Case | Body |
+| ---- | ---- |
+| `404` on `GET`/`DELETE`/search | `{"error": "Nurse not found"}` |
+| `404` on `PUT` | `{"error": "Enfermero no encontrado"}` |
+| `400` on `POST /nurse/new` | `{"error": "Invalid JSON"}` |
+| `400` on `PUT` | `{"error": "Datos no válidos"}` |
+| `422` on `POST /nurse/new` | `{"errors": {"email": ["This value is already used."], "shift": ["The value you selected is not a valid choice."]}}` (array of messages per field) |
+| `422` on `PUT`, field validation | `{"errors": {"firstName": "El nombre solo puede contener letras y espacios"}}` (one message per field) |
+| `422` on `PUT`, forbidden/unknown/non-string field | `{"error": "El ID interno no se puede modificar"}` |
+| `409` on `POST /nurse/new` | `{"error": "Nurse already exists"}` |
+
+Duplicated `internalId`, `licenseNumber`, `username` or `email` normally return
+`422` with "This value is already used." on that field.
+
+### Login
+
+`POST /nurse/login`
+
+- Receives `{"user": "<username>", "password": "<password>"}`. Note that the key
+  is `user`, not `username`. Both are required.
+- `200` → `{"success": true, "message": "Login correcto"}`
+- `400` (missing `user` or `password`, or invalid JSON) →
+  `{"success": false, "message": "El usuario y la contraseña son obligatorios"}`
+- `401` (unknown user or wrong password) →
+  `{"success": false, "message": "Usuario o contraseña incorrectos"}`
+
+The response does **not** include the nurse's data or a token. To show the
+logged-in nurse, the frontend currently has no endpoint to get it by username
+(see Known issues).
+
+### Search
+
+`GET /nurse/name/{name}`
+
+- Only one criterion: `firstName`, exact match (no partial match, no last name,
+  no shift). Whether it is case-sensitive depends on the database collation
+  (MySQL/MariaDB collations are usually case-insensitive).
+- Returns **one** nurse object (the first match), not an array, or `404`.
+- Encode the name in the URL (`encodeURIComponent`) if it contains spaces or
+  accents.
+
+### Profile image: pending decision
+
+There is no profile image field in the model yet. The team has to choose one of
+these options:
+
+1. **URL field**: add an optional `profileImageUrl` string to the entity, accepted
+   in register/update and returned in responses. Simple, but the image must be
+   hosted somewhere else.
+2. **File upload**: a new endpoint (for example `POST /nurse/{id}/image` with
+   `multipart/form-data`) that stores the file on the server and returns its URL.
+   More work (validation of type/size, storage, `Content-Type` in CORS).
+3. **Default image only in the frontend**: no backend change; Angular shows the
+   same placeholder for every nurse.
+
+Until the decision is made, the frontend should use a default image.
+
+### Known issues
+
+- Login returns no nurse data and no token (see Login).
+- Search only supports exact `firstName` and returns a single object.
+- No profile image (see above).
+- `GET /nurse` and `GET /nurse/index` are duplicated.
+- Create is `POST /nurse/new` instead of the REST convention `POST /nurse`.
+- `PATCH` is allowed by CORS but there is no `PATCH` route; partial updates use `PUT`.
+- No authentication or authorization: any client can update or delete nurses.
+- Error bodies are not consistent (`error` vs `errors`, string vs array) and some
+  messages are in Spanish and others in English.
+- No pagination on the list endpoints (they return every nurse).
 
 ## Sequence diagram
 
@@ -172,7 +324,16 @@ sequenceDiagram
 
 ## Tests
 
-To be completed after #36 and #37.
+Functional tests live in `tests/Controller/NurseControllerTest.php`. They use a
+SQLite database (`var/test.db`, configured in `.env.test`) whose schema is
+created automatically, so they never touch the real database.
+
+```bash
+php bin/phpunit
+```
+
+The Postman collection creates its own test nurses, uses them for login, search,
+update and delete, and deletes them at the end.
 
 ## Project structure
 
