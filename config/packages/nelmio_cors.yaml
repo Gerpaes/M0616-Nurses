@@ -1,0 +1,11 @@
+# CORS lets the Angular frontend (another origin) call this API from the browser.
+# The allowed origin comes from CORS_ALLOW_ORIGIN (default in .env, override in .env.local).
+nelmio_cors:
+    defaults:
+        origin_regex: false
+        allow_origin: ['%env(CORS_ALLOW_ORIGIN)%']
+        allow_methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']
+        allow_headers: ['Content-Type']
+        max_age: 3600
+    paths:
+        '^/': null
