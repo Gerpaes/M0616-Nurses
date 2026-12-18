@@ -213,6 +213,7 @@ final class NurseController extends AbstractController
         return $this->json([
             'success' => true,
             'message' => 'Login correcto',
+            'nurse' => $this->toArray($nurse),
         ]);
     }
 

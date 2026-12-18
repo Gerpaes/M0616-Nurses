@@ -435,7 +435,18 @@ final class NurseControllerTest extends WebTestCase
         $this->jsonRequest('POST', '/nurse/login', ['user' => $nurse->getUsername(), 'password' => self::PASSWORD]);
 
         self::assertResponseStatusCodeSame(200);
-        self::assertTrue($this->responseData()['success']);
+        $data = $this->responseData();
+        self::assertTrue($data['success']);
+        self::assertArrayNotHasKey('password', $data);
+
+        // The logged-in nurse is returned in the same format as GET /nurse/{id}
+        $returned = $data['nurse'];
+        self::assertSame($nurse->getId(), $returned['id']);
+        self::assertSame($nurse->getUsername(), $returned['username']);
+        foreach (['internalId', 'firstName', 'lastName', 'licenseNumber', 'email', 'shift'] as $field) {
+            self::assertArrayHasKey($field, $returned);
+        }
+        self::assertArrayNotHasKey('password', $returned);
     }
 
     public function testLoginWithWrongPasswordReturns401(): void

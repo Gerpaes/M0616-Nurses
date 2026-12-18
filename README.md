@@ -199,7 +199,7 @@ export interface Nurse {
 | POST | `/nurse/new` | All fields of the model except `id` (see below) | `201` the created `Nurse` | `400` invalid JSON, `422` validation errors, `409` duplicate (concurrent requests) |
 | PUT | `/nurse/{id}` | Any subset of `firstName`, `lastName`, `licenseNumber`, `username`, `password`, `email`, `shift`, e.g. `{"firstName": "Lucia", "shift": "night"}` | `200` the updated `Nurse` | `400` invalid or empty JSON, `404`, `422` validation errors |
 | DELETE | `/nurse/{id}` | — | `200` `{"message": "Nurse deleted successfully"}` | `404` |
-| POST | `/nurse/login` | `{"user": "lgomez", "password": "MyPassword123"}` | `200` `{"success": true, "message": "Login correcto"}` | `400`, `401` |
+| POST | `/nurse/login` | `{"user": "lgomez", "password": "MyPassword123"}` | `200` `{"success": true, "message": "Login correcto", "nurse": Nurse}` | `400`, `401` |
 
 Using any other HTTP method on an existing URL returns `405`.
 
@@ -241,15 +241,34 @@ Duplicated `internalId`, `licenseNumber`, `username` or `email` normally return
 
 - Receives `{"user": "<username>", "password": "<password>"}`. Note that the key
   is `user`, not `username`. Both are required.
-- `200` → `{"success": true, "message": "Login correcto"}`
+- `200` → `success`, `message` and the logged-in nurse in `nurse`, in the same
+  format as `GET /nurse/{id}` (never includes `password`):
+
+  ```json
+  {
+    "success": true,
+    "message": "Login correcto",
+    "nurse": {
+      "id": 7,
+      "internalId": "INT-007",
+      "firstName": "Laura",
+      "lastName": "Gomez",
+      "licenseNumber": "LIC-007",
+      "username": "lgomez",
+      "email": "lgomez@example.com",
+      "shift": "morning"
+    }
+  }
+  ```
+
 - `400` (missing `user` or `password`, or invalid JSON) →
   `{"success": false, "message": "El usuario y la contraseña son obligatorios"}`
 - `401` (unknown user or wrong password) →
   `{"success": false, "message": "Usuario o contraseña incorrectos"}`
 
-The response does **not** include the nurse's data or a token. To show the
-logged-in nurse, the frontend currently has no endpoint to get it by username
-(see Known issues).
+The frontend keeps `nurse` (especially `nurse.id`, needed for `PUT` and
+`DELETE /nurse/{id}`) as its session. There is no token: the session only exists
+in the client (see Known issues: no authentication).
 
 ### Search
 
@@ -297,7 +316,6 @@ Until the decision is made, the frontend should use a default image.
 
 ### Known issues
 
-- Login returns no nurse data and no token (see Login).
 - No profile image (see above).
 - `GET /nurse` and `GET /nurse/index` are duplicated.
 - Create is `POST /nurse/new` instead of the REST convention `POST /nurse`.
@@ -322,9 +340,9 @@ sequenceDiagram
     N->>D: login(user, pw)
     D-->>N: nurse found?
     alt user and password exist
-        N-->>C: JSON true
+        N-->>C: JSON {success: true, nurse}
     else user or password do not exist
-        N-->>C: JSON false
+        N-->>C: JSON {success: false}
     end
 
     Note over C,D: List nurses
