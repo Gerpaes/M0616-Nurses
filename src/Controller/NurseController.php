@@ -229,6 +229,22 @@ final class NurseController extends AbstractController
         return $this->json($this->toArray($nurse));
     }
 
+    #[Route('/nurse/search', name: 'app_nurse_search', methods: ['GET'])]
+    public function search(Request $request, NurseRepository $nurseRepository): JsonResponse
+    {
+        $name = $request->query->getString('name');
+        $shift = $request->query->getString('shift');
+
+        if ($shift !== '' && !in_array($shift, ['morning', 'afternoon', 'night'], true)) {
+            return $this->json(
+                ['errors' => ['shift' => 'Shift must be morning, afternoon or night']],
+                JsonResponse::HTTP_UNPROCESSABLE_ENTITY
+            );
+        }
+
+        return $this->json(array_map($this->toArray(...), $nurseRepository->search($name, $shift)));
+    }
+
     private function toArray(Nurse $nurse): array
     {
         return [

@@ -81,20 +81,23 @@ final class NurseControllerTest extends WebTestCase
         ], $overrides);
     }
 
-    /** Crea un enfermero directamente con Doctrine (contraseña en texto plano). */
-    private function createNurseInDb(): Nurse
+    /**
+     * Crea un enfermero directamente con Doctrine (contraseña en texto plano).
+     * $overrides admite firstName, lastName y shift.
+     */
+    private function createNurseInDb(array $overrides = []): Nurse
     {
         $token = $this->token();
 
         $nurse = (new Nurse())
             ->setInternalId('INT-'.$token)
-            ->setFirstName($this->randomLetters())
-            ->setLastName('Lopez')
+            ->setFirstName($overrides['firstName'] ?? $this->randomLetters())
+            ->setLastName($overrides['lastName'] ?? 'Lopez')
             ->setLicenseNumber('LIC-'.$token)
             ->setUsername('user_'.$token)
             ->setPassword(self::PASSWORD)
             ->setEmail($token.'@example.com')
-            ->setShift('afternoon');
+            ->setShift($overrides['shift'] ?? 'afternoon');
 
         $em = $this->em();
         $em->persist($nurse);
@@ -136,6 +139,15 @@ final class NurseControllerTest extends WebTestCase
     private function responseData(): array
     {
         return json_decode($this->client->getResponse()->getContent(), true);
+    }
+
+    /** GET /nurse/search with the given query and returns the ids of the result, in order. */
+    private function searchIds(array $query): array
+    {
+        $this->client->request('GET', '/nurse/search', $query);
+        self::assertResponseStatusCodeSame(200);
+
+        return array_column($this->responseData(), 'id');
     }
 
     // ------------------------------------------------------------------
@@ -497,6 +509,148 @@ final class NurseControllerTest extends WebTestCase
         $this->client->request('GET', '/nurse/name/'.$this->randomLetters(12));
 
         self::assertResponseStatusCodeSame(404);
+    }
+
+    // ------------------------------------------------------------------
+    // search: GET /nurse/search?name=&shift=
+    // ------------------------------------------------------------------
+
+    public function testSearchByPartialFirstName(): void
+    {
+        // Part of the first name finds the nurse, in the same format as GET /nurse/{id}
+        $nurse = $this->createNurseInDb();
+
+        $this->client->request('GET', '/nurse/search', ['name' => substr($nurse->getFirstName(), 2, 5)]);
+
+        self::assertResponseStatusCodeSame(200);
+        $data = $this->responseData();
+        self::assertContains($nurse->getId(), array_column($data, 'id'));
+        foreach ($data as $item) {
+            self::assertArrayHasKey('firstName', $item);
+            self::assertArrayNotHasKey('password', $item);
+        }
+    }
+
+    public function testSearchByPartialLastName(): void
+    {
+        // Part of the last name also finds the nurse
+        $nurse = $this->createNurseInDb(['lastName' => $this->randomLetters(10)]);
+
+        self::assertSame([$nurse->getId()], $this->searchIds(['name' => substr($nurse->getLastName(), 1, 6)]));
+    }
+
+    public function testSearchIsCaseInsensitive(): void
+    {
+        // Upper or lower case in the query does not matter
+        $nurse = $this->createNurseInDb();
+
+        self::assertSame([$nurse->getId()], $this->searchIds(['name' => strtoupper($nurse->getFirstName())]));
+        self::assertSame([$nurse->getId()], $this->searchIds(['name' => strtolower($nurse->getFirstName())]));
+    }
+
+    public function testSearchByFullName(): void
+    {
+        // "firstName lastName" finds the nurse
+        $nurse = $this->createNurseInDb(['lastName' => $this->randomLetters(10)]);
+
+        $fullName = strtolower($nurse->getFirstName().' '.$nurse->getLastName());
+
+        self::assertSame([$nurse->getId()], $this->searchIds(['name' => $fullName]));
+    }
+
+    public function testSearchByShift(): void
+    {
+        // Only nurses of the given shift are returned
+        $night = $this->createNurseInDb(['shift' => 'night']);
+        $morning = $this->createNurseInDb(['shift' => 'morning']);
+
+        $this->client->request('GET', '/nurse/search', ['shift' => 'night']);
+
+        self::assertResponseStatusCodeSame(200);
+        $data = $this->responseData();
+        self::assertContains($night->getId(), array_column($data, 'id'));
+        self::assertNotContains($morning->getId(), array_column($data, 'id'));
+        self::assertSame(['night'], array_values(array_unique(array_column($data, 'shift'))));
+    }
+
+    public function testSearchByNameAndShift(): void
+    {
+        // Name and shift together: both have to match
+        $lastName = $this->randomLetters(10);
+        $night = $this->createNurseInDb(['lastName' => $lastName, 'shift' => 'night']);
+        $this->createNurseInDb(['lastName' => $lastName, 'shift' => 'morning']);
+
+        self::assertSame([$night->getId()], $this->searchIds(['name' => $lastName, 'shift' => 'night']));
+    }
+
+    public function testSearchIsOrderedByLastNameAndFirstName(): void
+    {
+        // Results are sorted by last name, then first name
+        $prefix = $this->randomLetters(10);
+        $c = $this->createNurseInDb(['firstName' => $prefix.'b', 'lastName' => 'Zuniga']);
+        $b = $this->createNurseInDb(['firstName' => $prefix.'b', 'lastName' => 'Alonso']);
+        $a = $this->createNurseInDb(['firstName' => $prefix.'a', 'lastName' => 'Alonso']);
+
+        self::assertSame([$a->getId(), $b->getId(), $c->getId()], $this->searchIds(['name' => $prefix]));
+    }
+
+    public function testSearchTreatsWildcardsLiterally(): void
+    {
+        // "%" and "_" are searched as text, not as LIKE wildcards (no name contains them)
+        $this->createNurseInDb();
+
+        self::assertSame([], $this->searchIds(['name' => '%']));
+        self::assertSame([], $this->searchIds(['name' => '_']));
+    }
+
+    public function testSearchWithoutResultsReturnsEmptyArray(): void
+    {
+        // No match: 200 with [], not 404
+        $this->client->request('GET', '/nurse/search', ['name' => 'zz'.$this->randomLetters(12)]);
+
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame([], $this->responseData());
+    }
+
+    public function testSearchWithoutParametersReturnsAllNurses(): void
+    {
+        // No parameters: every nurse
+        $nurse = $this->createNurseInDb();
+        $total = count(static::getContainer()->get(NurseRepository::class)->findAll());
+
+        $ids = $this->searchIds([]);
+
+        self::assertContains($nurse->getId(), $ids);
+        self::assertCount($total, $ids);
+    }
+
+    public function testSearchWithEmptyParametersReturnsAllNurses(): void
+    {
+        // Empty parameters are ignored: every nurse
+        $nurse = $this->createNurseInDb();
+        $total = count(static::getContainer()->get(NurseRepository::class)->findAll());
+
+        $ids = $this->searchIds(['name' => '', 'shift' => '']);
+
+        self::assertContains($nurse->getId(), $ids);
+        self::assertCount($total, $ids);
+    }
+
+    public function testSearchWithInvalidShiftReturns422(): void
+    {
+        // Shift other than morning/afternoon/night: 422 with errors.shift
+        $this->client->request('GET', '/nurse/search', ['shift' => 'evening']);
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertArrayHasKey('shift', $this->responseData()['errors']);
+    }
+
+    public function testSearchWithPostReturns405(): void
+    {
+        // /nurse/search only accepts GET
+        $this->client->request('POST', '/nurse/search');
+
+        self::assertResponseStatusCodeSame(405);
     }
 
     // ------------------------------------------------------------------
