@@ -285,7 +285,14 @@
                                 "exec": [
                                     "pm.test('Status is 200', () => pm.response.to.have.status(200));",
                                     "const body = pm.response.json();",
-                                    "pm.expect(body.success).to.be.true;"
+                                    "pm.test('Login is successful', () => pm.expect(body.success).to.be.true);",
+                                    "pm.test('Returns the logged-in nurse without password', () => {",
+                                    "    pm.expect(body).to.have.property('nurse');",
+                                    "    pm.expect(body.nurse.id).to.eql(pm.collectionVariables.get('createdId'));",
+                                    "    pm.expect(body.nurse.username).to.eql(pm.collectionVariables.get('createdUsername'));",
+                                    "    pm.expect(body.nurse).to.not.have.property('password');",
+                                    "    pm.expect(body).to.not.have.property('password');",
+                                    "});"
                                 ]
                             }
                         }
