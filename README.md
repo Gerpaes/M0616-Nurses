@@ -195,6 +195,7 @@ export interface Nurse {
 | GET | `/nurse/index` | — | `200` array of `Nurse` (same as `/nurse`) | — |
 | GET | `/nurse/{id}` | — | `200` `Nurse` | `404` |
 | GET | `/nurse/name/{name}` | — | `200` one `Nurse` | `404` |
+| GET | `/nurse/search?name=…&shift=…` | — (query parameters, both optional) | `200` array of `Nurse` (`[]` if nothing matches) | `422` invalid `shift` |
 | POST | `/nurse/new` | All fields of the model except `id` (see below) | `201` the created `Nurse` | `400` invalid JSON, `422` validation errors, `409` duplicate (concurrent requests) |
 | PUT | `/nurse/{id}` | Any subset of `firstName`, `lastName`, `licenseNumber`, `username`, `password`, `email`, `shift`, e.g. `{"firstName": "Lucia", "shift": "night"}` | `200` the updated `Nurse` | `400` invalid or empty JSON, `404`, `422` validation errors |
 | DELETE | `/nurse/{id}` | — | `200` `{"message": "Nurse deleted successfully"}` | `404` |
@@ -221,7 +222,7 @@ Error response formats (they differ between endpoints, see Known issues):
 
 | Case | Body |
 | ---- | ---- |
-| `404` on `GET`/`DELETE`/search | `{"error": "Nurse not found"}` |
+| `404` on `GET`/`DELETE`/`/nurse/name/{name}` | `{"error": "Nurse not found"}` |
 | `404` on `PUT` | `{"error": "Enfermero no encontrado"}` |
 | `400` on `POST /nurse/new` | `{"error": "Invalid JSON"}` |
 | `400` on `PUT` | `{"error": "Datos no válidos"}` |
@@ -229,6 +230,7 @@ Error response formats (they differ between endpoints, see Known issues):
 | `422` on `PUT`, field validation | `{"errors": {"firstName": "El nombre solo puede contener letras y espacios"}}` (one message per field) |
 | `422` on `PUT`, forbidden/unknown/non-string field | `{"error": "El ID interno no se puede modificar"}` |
 | `409` on `POST /nurse/new` | `{"error": "Nurse already exists"}` |
+| `422` on `GET /nurse/search` | `{"errors": {"shift": "Shift must be morning, afternoon or night"}}` |
 
 Duplicated `internalId`, `licenseNumber`, `username` or `email` normally return
 `422` with "This value is already used." on that field.
@@ -251,7 +253,24 @@ logged-in nurse, the frontend currently has no endpoint to get it by username
 
 ### Search
 
-`GET /nurse/name/{name}`
+`GET /nurse/search` is the endpoint the frontend should use. Both query
+parameters are optional and can be combined:
+
+| Parameter | Match |
+| --------- | ----- |
+| `name` | Partial and case-insensitive, on `firstName`, `lastName` or the full name `"firstName lastName"`. `%` and `_` are searched as plain text. |
+| `shift` | Exact: `morning`, `afternoon` or `night`. Any other value returns `422`. |
+
+- Always returns an **array** of `Nurse`, ordered by `lastName` and then
+  `firstName`. No match returns `200` with `[]` (never `404`).
+- Without parameters, or with empty ones (`?name=&shift=`), it returns every nurse.
+- Accents: with MariaDB/MySQL the default `utf8mb4` collations ignore them
+  (`garcia` finds `García`). SQLite, used by the tests, does not.
+- Examples: `/nurse/search?name=gar`, `/nurse/search?shift=night`,
+  `/nurse/search?name=laura%20gomez&shift=morning`. Build the URL with
+  `HttpParams` (or `encodeURIComponent`) so spaces and accents are encoded.
+
+`GET /nurse/name/{name}` (older endpoint, kept for compatibility)
 
 - Only one criterion: `firstName`, exact match (no partial match, no last name,
   no shift). Whether it is case-sensitive depends on the database collation
@@ -279,7 +298,6 @@ Until the decision is made, the frontend should use a default image.
 ### Known issues
 
 - Login returns no nurse data and no token (see Login).
-- Search only supports exact `firstName` and returns a single object.
 - No profile image (see above).
 - `GET /nurse` and `GET /nurse/index` are duplicated.
 - Create is `POST /nurse/new` instead of the REST convention `POST /nurse`.

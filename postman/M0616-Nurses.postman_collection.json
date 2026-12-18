@@ -48,6 +48,10 @@
         {
             "key": "createdFirstName",
             "value": ""
+        },
+        {
+            "key": "createdFirstNamePart",
+            "value": ""
         }
     ],
     "event": [
@@ -331,6 +335,67 @@
                     "request": {
                         "method": "GET",
                         "url": "{{baseUrl}}/nurse/name/{{createdFirstName}}"
+                    }
+                }
+            ]
+        },
+        {
+            "name": "Search",
+            "item": [
+                {
+                    "name": "Search - partial name (200)",
+                    "event": [
+                        {
+                            "listen": "prerequest",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "// Part of the test nurse's first name, in lower case, to check partial and case-insensitive search",
+                                    "const firstName = pm.collectionVariables.get('createdFirstName');",
+                                    "pm.collectionVariables.set('createdFirstNamePart', firstName.slice(1, -1).toLowerCase());"
+                                ]
+                            }
+                        },
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                                    "const json = pm.response.json();",
+                                    "pm.test('Returns an array that contains the created nurse', () => {",
+                                    "    pm.expect(json).to.be.an('array');",
+                                    "    pm.expect(json.map((nurse) => nurse.id)).to.include(pm.collectionVariables.get('createdId'));",
+                                    "});",
+                                    "pm.test('No nurse includes the password', () => {",
+                                    "    json.forEach((nurse) => pm.expect(nurse).to.not.have.property('password'));",
+                                    "});"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "GET",
+                        "url": "{{baseUrl}}/nurse/search?name={{createdFirstNamePart}}"
+                    }
+                },
+                {
+                    "name": "Search - no results (200 [])",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                                    "pm.test('Returns an empty array', () => pm.expect(pm.response.json()).to.eql([]));"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "GET",
+                        "url": "{{baseUrl}}/nurse/search?name=zzz{{rnd}}"
                     }
                 }
             ]
