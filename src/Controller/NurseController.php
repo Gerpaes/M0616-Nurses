@@ -47,6 +47,10 @@ final class NurseController extends AbstractController
                 $errors[$field][] = 'Must be a string';
             }
         }
+        // profileImageUrl es opcional: string o null
+        if (isset($data['profileImageUrl']) && !is_string($data['profileImageUrl'])) {
+            $errors['profileImageUrl'][] = 'Must be a string or null';
+        }
         if ($errors) {
             return $this->json(['errors' => $errors], JsonResponse::HTTP_UNPROCESSABLE_ENTITY);
         }
@@ -61,6 +65,8 @@ final class NurseController extends AbstractController
         $nurse->setPassword($data['password'] ?? '');
         $nurse->setEmail($data['email'] ?? '');
         $nurse->setShift($data['shift'] ?? '');
+        // Un string vacío se guarda como null (sin imagen), igual que en PUT
+        $nurse->setProfileImageUrl(($data['profileImageUrl'] ?? '') !== '' ? $data['profileImageUrl'] : null);
 
         // 4. Validar las restricciones declaradas en la entidad.
         foreach ($validator->validate($nurse) as $violation) {
@@ -112,17 +118,24 @@ final class NurseController extends AbstractController
             return $this->json(['error' => 'El ID interno no se puede modificar'], 422);
         }
 
-        $allowedFields = ['firstName', 'lastName', 'licenseNumber', 'username', 'password', 'email', 'shift'];
+        $allowedFields = ['firstName', 'lastName', 'licenseNumber', 'username', 'password', 'email', 'shift', 'profileImageUrl'];
         foreach ($data as $field => $value) {
             if (!in_array($field, $allowedFields, true)) {
                 return $this->json(['error' => "El campo '$field' no existe o no se puede modificar"], 422);
             }
-            if (!is_string($value)) {
+            // profileImageUrl también admite null para borrar la imagen
+            if (!is_string($value) && !($field === 'profileImageUrl' && $value === null)) {
                 return $this->json(['error' => "El campo '$field' debe ser un texto"], 422);
             }
         }
 
         $this->fill($nurse, $data);
+
+        // fill() convierte a string, así que profileImageUrl se asigna aparte ('' o null → sin imagen).
+        // Se asigna antes de validar para que también se aplique Assert\Url.
+        if (array_key_exists('profileImageUrl', $data)) {
+            $nurse->setProfileImageUrl($data['profileImageUrl'] !== '' ? $data['profileImageUrl'] : null);
+        }
 
         $errors = $this->validationErrors($nurse, $validator);
         if ($errors) {
@@ -165,24 +178,7 @@ final class NurseController extends AbstractController
     #[Route('/nurse/index', name: 'nurse_index', methods: ['GET'])]
     public function getAll(NurseRepository $nurseRepository): JsonResponse
     {
-        $nurses = $nurseRepository->findAll();
-
-        $data = [];
-
-        foreach ($nurses as $nurse) {
-            $data[] = [
-                'id' => $nurse->getId(),
-                'internalId' => $nurse->getInternalId(),
-                'firstName' => $nurse->getFirstName(),
-                'lastName' => $nurse->getLastName(),
-                'licenseNumber' => $nurse->getLicenseNumber(),
-                'username' => $nurse->getUsername(),
-                'email' => $nurse->getEmail(),
-                'shift' => $nurse->getShift(),
-            ];
-        }
-
-        return $this->json($data);
+        return $this->json(array_map($this->toArray(...), $nurseRepository->findAll()));
     }
 
 
@@ -239,6 +235,7 @@ final class NurseController extends AbstractController
             'username' => $nurse->getUsername(),
             'email' => $nurse->getEmail(),
             'shift' => $nurse->getShift(),
+            'profileImageUrl' => $nurse->getProfileImageUrl(),
         ];
     }
 

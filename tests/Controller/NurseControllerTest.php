@@ -489,6 +489,154 @@ final class NurseControllerTest extends WebTestCase
     }
 
     // ------------------------------------------------------------------
+    // profileImageUrl (optional, URL or null)
+    // ------------------------------------------------------------------
+
+    public function testNewWithProfileImageUrl(): void
+    {
+        // A valid URL is stored and returned
+        $url = 'https://example.com/avatars/'.$this->token().'.png';
+
+        $this->jsonRequest('POST', '/nurse/new', $this->validPayload(['profileImageUrl' => $url]));
+
+        self::assertResponseStatusCodeSame(201);
+        $data = $this->responseData();
+        self::assertSame($url, $data['profileImageUrl']);
+        self::assertSame($url, $this->findNurse($data['id'])->getProfileImageUrl());
+    }
+
+    public function testNewWithoutProfileImageUrlReturnsNull(): void
+    {
+        // Without the field: profileImageUrl is null (the frontend shows the default image)
+        $this->jsonRequest('POST', '/nurse/new', $this->validPayload());
+
+        self::assertResponseStatusCodeSame(201);
+        $data = $this->responseData();
+        self::assertArrayHasKey('profileImageUrl', $data);
+        self::assertNull($data['profileImageUrl']);
+    }
+
+    public function testNewWithEmptyProfileImageUrlStoresNull(): void
+    {
+        // An empty string is stored as null
+        $this->jsonRequest('POST', '/nurse/new', $this->validPayload(['profileImageUrl' => '']));
+
+        self::assertResponseStatusCodeSame(201);
+        self::assertNull($this->responseData()['profileImageUrl']);
+    }
+
+    public function testNewWithInvalidProfileImageUrlReturns422(): void
+    {
+        // Not a URL (or a URL without TLD): 422 on profileImageUrl
+        foreach (['not-a-url', 'http://localhost/avatar.png'] as $invalid) {
+            $this->jsonRequest('POST', '/nurse/new', $this->validPayload(['profileImageUrl' => $invalid]));
+
+            self::assertResponseStatusCodeSame(422);
+            self::assertArrayHasKey('profileImageUrl', $this->responseData()['errors']);
+        }
+    }
+
+    public function testNewWithNonStringProfileImageUrlReturns422(): void
+    {
+        // Other types (number, array...): 422 like the other fields
+        $this->jsonRequest('POST', '/nurse/new', $this->validPayload(['profileImageUrl' => 123]));
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertArrayHasKey('profileImageUrl', $this->responseData()['errors']);
+    }
+
+    public function testEditUpdatesProfileImageUrl(): void
+    {
+        // PUT with a new URL: 200 and stored
+        $nurse = $this->createNurseInDb();
+        $url = 'https://example.com/avatars/'.$this->token().'.png';
+
+        $this->jsonRequest('PUT', '/nurse/'.$nurse->getId(), ['profileImageUrl' => $url]);
+
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame($url, $this->responseData()['profileImageUrl']);
+        self::assertSame($url, $this->findNurse($nurse->getId())->getProfileImageUrl());
+    }
+
+    public function testEditProfileImageUrlToNull(): void
+    {
+        // PUT with null removes the image
+        $nurse = $this->createNurseInDb();
+        $nurse->setProfileImageUrl('https://example.com/avatars/old.png');
+        $this->em()->flush();
+
+        $this->jsonRequest('PUT', '/nurse/'.$nurse->getId(), ['profileImageUrl' => null]);
+
+        self::assertResponseStatusCodeSame(200);
+        self::assertNull($this->responseData()['profileImageUrl']);
+        self::assertNull($this->findNurse($nurse->getId())->getProfileImageUrl());
+    }
+
+    public function testEditProfileImageUrlToEmptyStringStoresNull(): void
+    {
+        // PUT with "" is stored as null too
+        $nurse = $this->createNurseInDb();
+        $nurse->setProfileImageUrl('https://example.com/avatars/old.png');
+        $this->em()->flush();
+
+        $this->jsonRequest('PUT', '/nurse/'.$nurse->getId(), ['profileImageUrl' => '']);
+
+        self::assertResponseStatusCodeSame(200);
+        self::assertNull($this->responseData()['profileImageUrl']);
+        self::assertNull($this->findNurse($nurse->getId())->getProfileImageUrl());
+    }
+
+    public function testEditWithInvalidProfileImageUrlReturns422(): void
+    {
+        // PUT with an invalid URL: 422 on profileImageUrl and the stored value does not change
+        $nurse = $this->createNurseInDb();
+        $original = 'https://example.com/avatars/'.$this->token().'.png';
+        $nurse->setProfileImageUrl($original);
+        $this->em()->flush();
+
+        $this->jsonRequest('PUT', '/nurse/'.$nurse->getId(), ['profileImageUrl' => 'not-a-url']);
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertArrayHasKey('profileImageUrl', $this->responseData()['errors']);
+
+        // Forget the in-memory entity (changed but not flushed) and read it again from the database
+        $this->em()->clear();
+        self::assertSame($original, $this->findNurse($nurse->getId())->getProfileImageUrl());
+    }
+
+    public function testEditOtherFieldsStillRequireString(): void
+    {
+        // null is only allowed for profileImageUrl
+        $nurse = $this->createNurseInDb();
+
+        $this->jsonRequest('PUT', '/nurse/'.$nurse->getId(), ['firstName' => null]);
+
+        self::assertResponseStatusCodeSame(422);
+    }
+
+    public function testListsIncludeProfileImageUrl(): void
+    {
+        // GET /nurse and GET /nurse/index return the same format, with profileImageUrl
+        $nurse = $this->createNurseInDb();
+        $url = 'https://example.com/avatars/'.$this->token().'.png';
+        $nurse->setProfileImageUrl($url);
+        $this->em()->flush();
+
+        foreach (['/nurse', '/nurse/index'] as $uri) {
+            $this->client->request('GET', $uri);
+
+            self::assertResponseStatusCodeSame(200);
+            $data = $this->responseData();
+            foreach ($data as $item) {
+                self::assertArrayHasKey('profileImageUrl', $item);
+                self::assertArrayNotHasKey('password', $item);
+            }
+            $byId = array_column($data, null, 'id');
+            self::assertSame($url, $byId[$nurse->getId()]['profileImageUrl']);
+        }
+    }
+
+    // ------------------------------------------------------------------
     // CORS (NelmioCorsBundle)
     // ------------------------------------------------------------------
 

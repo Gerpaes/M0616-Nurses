@@ -77,8 +77,9 @@ php bin/console doctrine:database:create
 php bin/console doctrine:migrations:migrate
 ```
 
-The migration creates the `nurse` table, with unique indexes on `internal_id`,
-`license_number`, `username` and `email`.
+The migrations create the `nurse` table, with unique indexes on `internal_id`,
+`license_number`, `username` and `email`, and its optional `profile_image_url`
+column.
 
 Sample nurse data is available in `data/nurses.json`.
 
@@ -156,6 +157,7 @@ Only one exact origin is supported with the current configuration
 | `password` | string | yes | **no, never returned** | Max 255 on create; 8 to 72 characters when changed with `PUT` |
 | `email` | string | yes | yes | Valid email, max 180, unique |
 | `shift` | string | yes | yes | `morning`, `afternoon` or `night` |
+| `profileImageUrl` | string \| null | no | yes (`null` if none) | Absolute URL with a TLD (e.g. `https://…/avatar.png`), max 255. `""` is stored as `null` |
 
 TypeScript interface the frontend can use for responses:
 
@@ -169,6 +171,7 @@ export interface Nurse {
   username: string;
   email: string;
   shift: 'morning' | 'afternoon' | 'night';
+  profileImageUrl: string | null;
 }
 ```
 
@@ -185,7 +188,8 @@ export interface Nurse {
   "licenseNumber": "LIC-007",
   "username": "lgomez",
   "email": "lgomez@example.com",
-  "shift": "morning"
+  "shift": "morning",
+  "profileImageUrl": null
 }
 ```
 
@@ -196,7 +200,7 @@ export interface Nurse {
 | GET | `/nurse/{id}` | — | `200` `Nurse` | `404` |
 | GET | `/nurse/name/{name}` | — | `200` one `Nurse` | `404` |
 | POST | `/nurse/new` | All fields of the model except `id` (see below) | `201` the created `Nurse` | `400` invalid JSON, `422` validation errors, `409` duplicate (concurrent requests) |
-| PUT | `/nurse/{id}` | Any subset of `firstName`, `lastName`, `licenseNumber`, `username`, `password`, `email`, `shift`, e.g. `{"firstName": "Lucia", "shift": "night"}` | `200` the updated `Nurse` | `400` invalid or empty JSON, `404`, `422` validation errors |
+| PUT | `/nurse/{id}` | Any subset of `firstName`, `lastName`, `licenseNumber`, `username`, `password`, `email`, `shift`, `profileImageUrl`, e.g. `{"firstName": "Lucia", "shift": "night"}` | `200` the updated `Nurse` | `400` invalid or empty JSON, `404`, `422` validation errors |
 | DELETE | `/nurse/{id}` | — | `200` `{"message": "Nurse deleted successfully"}` | `404` |
 | POST | `/nurse/login` | `{"user": "lgomez", "password": "MyPassword123"}` | `200` `{"success": true, "message": "Login correcto"}` | `400`, `401` |
 
@@ -213,9 +217,12 @@ Using any other HTTP method on an existing URL returns `405`.
   "username": "lgomez",
   "password": "MyPassword123",
   "email": "lgomez@example.com",
-  "shift": "morning"
+  "shift": "morning",
+  "profileImageUrl": "https://example.com/avatars/lgomez.png"
 }
 ```
+
+`profileImageUrl` is optional and can be omitted or sent as `null`.
 
 Error response formats (they differ between endpoints, see Known issues):
 
@@ -260,27 +267,24 @@ logged-in nurse, the frontend currently has no endpoint to get it by username
 - Encode the name in the URL (`encodeURIComponent`) if it contains spaces or
   accents.
 
-### Profile image: pending decision
+### Profile image
 
-There is no profile image field in the model yet. The team has to choose one of
-these options:
+Each nurse has an optional `profileImageUrl`:
 
-1. **URL field**: add an optional `profileImageUrl` string to the entity, accepted
-   in register/update and returned in responses. Simple, but the image must be
-   hosted somewhere else.
-2. **File upload**: a new endpoint (for example `POST /nurse/{id}/image` with
-   `multipart/form-data`) that stores the file on the server and returns its URL.
-   More work (validation of type/size, storage, `Content-Type` in CORS).
-3. **Default image only in the frontend**: no backend change; Angular shows the
-   same placeholder for every nurse.
-
-Until the decision is made, the frontend should use a default image.
+- It is a URL to an image hosted elsewhere; the API does not store files.
+- It is validated as an absolute URL with a top-level domain (`https://cdn.example.com/a.png`
+  is valid, `not-a-url` or `http://localhost/a.png` return `422` on `profileImageUrl`).
+  Max 255 characters.
+- It can be sent on `POST /nurse/new` and changed with `PUT /nurse/{id}`. Send
+  `null` (or `""`) to remove the image. Any type other than string or `null`
+  returns `422`.
+- Every response that contains a nurse includes `profileImageUrl`. When it is
+  `null`, the frontend shows its default image.
 
 ### Known issues
 
 - Login returns no nurse data and no token (see Login).
 - Search only supports exact `firstName` and returns a single object.
-- No profile image (see above).
 - `GET /nurse` and `GET /nurse/index` are duplicated.
 - Create is `POST /nurse/new` instead of the REST convention `POST /nurse`.
 - `PATCH` is allowed by CORS but there is no `PATCH` route; partial updates use `PUT`.

@@ -62,6 +62,11 @@ class Nurse
     #[Assert\Choice(choices: ['morning', 'afternoon', 'night'])]
     private ?string $shift = null;
 
+    #[ORM\Column(length: 255, nullable: true)]
+    #[Assert\Url(requireTld: true)]
+    #[Assert\Length(max: 255)]
+    private ?string $profileImageUrl = null;
+
     public function getId(): ?int
     {
         return $this->id;
@@ -159,6 +164,18 @@ class Nurse
     public function setShift(string $shift): static
     {
         $this->shift = $shift;
+
+        return $this;
+    }
+
+    public function getProfileImageUrl(): ?string
+    {
+        return $this->profileImageUrl;
+    }
+
+    public function setProfileImageUrl(?string $profileImageUrl): static
+    {
+        $this->profileImageUrl = $profileImageUrl;
 
         return $this;
     }
