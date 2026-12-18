@@ -136,6 +136,7 @@
                                     "    pm.expect(json.firstName).to.match(/^Laura/);",
                                     "    pm.expect(json).to.have.property('internalId');",
                                     "    pm.expect(json).to.not.have.property('password');",
+                                    "    pm.expect(json.profileImageUrl).to.match(/^https:\\/\\/example\\.com\\/avatars\\/pm-\\d+\\.png$/);",
                                     "});",
                                     "if (pm.response.code === 201) {",
                                     "    // The rest of the collection works only with this test nurse, never with real data",
@@ -160,7 +161,7 @@
                         ],
                         "body": {
                             "mode": "raw",
-                            "raw": "{\n    \"internalId\": \"PM-{{rnd}}\",\n    \"firstName\": \"Laura{{rndLetters}}\",\n    \"lastName\": \"Gomez\",\n    \"licenseNumber\": \"{{rnd}}\",\n    \"username\": \"pm.{{rnd}}\",\n    \"password\": \"{{testPassword}}\",\n    \"email\": \"pm.{{rnd}}@sanidad.es\",\n    \"shift\": \"morning\"\n}"
+                            "raw": "{\n    \"internalId\": \"PM-{{rnd}}\",\n    \"firstName\": \"Laura{{rndLetters}}\",\n    \"lastName\": \"Gomez\",\n    \"licenseNumber\": \"{{rnd}}\",\n    \"username\": \"pm.{{rnd}}\",\n    \"password\": \"{{testPassword}}\",\n    \"email\": \"pm.{{rnd}}@sanidad.es\",\n    \"shift\": \"morning\",\n    \"profileImageUrl\": \"https://example.com/avatars/pm-{{rnd}}.png\"\n}"
                         },
                         "url": "{{baseUrl}}/nurse/new"
                     }
